@@ -6,20 +6,29 @@
     <title>Fast Calendar</title>
 
     <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
         body {
             font-family: system-ui,-apple-system,sans-serif;
             margin: 0;
             padding: 0;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
             background-color: #fffdf7;
             color: #171717;
-            overflow-x: hidden;
         }
         header {
+            flex: 0 0 auto;
             background-color: #ffffff;
             padding: 12px 16px;
             gap: 8px;
             display: flex;
             border-bottom: 2px solid #171717;
+            position: relative;
+            z-index: 10;
         }
         header button {
             background: #ffffff;
@@ -35,17 +44,29 @@
             font-weight: 700;
             cursor: pointer;
         }
+        .viewport {
+            flex: 1 1 auto;
+            min-height: 0;
+            width: 100%;
+            overflow: hidden;
+        }
         main {
             display: flex;
             width: 200%;
+            height: 100%;
+            transform: translateX(0);
             transition: transform 0.25s ease;
         }
         main.show-list {
             transform: translateX(-50%);
         }
         section {
+            flex: 0 0 50%;
             width: 50%;
+            height: 100%;
             padding: 20px 16px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
         }
         textarea {
             width: 100%;
@@ -68,25 +89,26 @@
         <button id="tabInput" class="active">入力</button>
         <button id="tabCalendar">予定一覧</button>
     </header>
-    
-    <main>
-       <!-- 1画面目：入力 -->
-        <section id="inputSection">
-            <h1>予定を入れよう</h1>
-            <textarea id="rawInput" placeholder="例：明日１５時に歯医者"></textarea>
-            <div>
-                <button id="voiceBtn">音声入力</button>
-                <button id="cameraBtn" >カメラ入力</button>
-            </div>
-            <button id="saveBtn">保存</button>
-        </section>
+    <div class="viewport">
+        <main>
+            <!-- 1画面目：入力 -->
+            <section id="inputSection">
+                <h1>予定を入れよう</h1>
+                <textarea id="rawInput" placeholder="例：明日１５時に歯医者"></textarea>
+                <div>
+                    <button id="voiceBtn">音声入力</button>
+                    <button id="cameraBtn" >カメラ入力</button>
+                </div>
+                <button id="saveBtn">保存</button>
+            </section>
 
-        <!-- 2画面目：予定一覧 -->
-        <section id="calendarSection">
-            <h2>予定一覧</h2>
-            <div id="scheduleList"></div>
-        </section>
-    </main>
+            <!-- 2画面目：予定一覧 -->
+            <section id="calendarSection">
+                <h2>予定一覧</h2>
+                <div id="scheduleList"></div>
+            </section>
+        </main>
+    </div>
     <script>
         const KEY = "fast-calendar-schedules";
 
@@ -134,7 +156,7 @@
             const diffX = touch.clientX - touchStartX;
             const diffY = touch.clientY - touchStartY;
 
-            if (Math.abs(diffX) < 60 || Math.abs(diffY) <= Math.abs(diffX)) return;
+            if (Math.abs(diffX) < 60 || Math.abs(diffX) <= Math.abs(diffY)) return;
             
             setView(diffX < 0);
             }, { passive: true });
