@@ -9,21 +9,25 @@
         *, *::before, *::after {
             box-sizing: border-box;
         }
-        body {
-            font-family: system-ui,-apple-system,sans-serif;
+        html, body {
+            width: 100%;
+            height: 100dvh;
             margin: 0;
             padding: 0;
-            height: 100dvh;
-            display: flex;
-            flex-direction: column;
             overflow: hidden;
             background-color: #fffdf7;
             color: #171717;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
         }
         header {
             flex: 0 0 auto;
             background-color: #ffffff;
             padding: 12px 16px;
+            padding-top: calc( 12px + env(safe-area-inset-top, 12px));
             gap: 8px;
             display: flex;
             border-bottom: 2px solid #171717;
@@ -68,19 +72,79 @@
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
         }
-        textarea {
-            width: 100%;
-            min-height: 110px;
+        .composer {
             border: 2px solid #171717;
-            border-radius: 16px;
-            font-size: 1rem;
-        }
-
-        #saveBtn {
-            margin-top: 12px;
-            width: 100%;
-            background: #00c49a;
+            border-radius: 22px;
+            background: #ffffff;
+            padding: 10px 12px;
             box-shadow: 0 4px 0 #171717;
+        }
+        .photo-preview {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1.5px dashed #171717;
+        }
+        .photo-preview.has-photo {
+            display: flex;
+        }
+        .photo-preview img {
+            width: 56px;
+            height: 56px;
+            object-fit: cover;
+            border-radius: 10px;
+            border: 2px solid #171717;
+        }
+        .composer textarea {
+            width: 100%;
+            min-height: 84px;
+            max-height: 200px;
+            border: none;
+            outline: none;
+            resize: none;
+            background: transparent;
+            font-size: 1rem;
+            line-height: 1.45;
+            color: #171717;
+            font-family: inherit;
+        }
+        .composer-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 6px;
+        }
+        .composer-left,
+        .composer-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .icon-btn {
+            width: 40px;
+            height: 40px;
+            padding: 0;
+            border-radius: 999px;
+            display: grid;
+            place-items: center;
+            background: #ffffff;
+            font-size: 1.05rem;
+        }
+        #voiceBtn.recording {
+            background: #ff6b6b;
+            color: #ffffff;
+        }
+        #sendBtn {
+            background: #00c49a;
+            box-shadow: 0 2px 0 #171717;
+        }
+        .hint {
+            margin-top: 10px;
+            font-size: 0.85rem;
+            color: #525252;
         }
     </style>
 </head>
@@ -94,12 +158,22 @@
             <!-- 1画面目：入力 -->
             <section id="inputSection">
                 <h1>予定を入れよう</h1>
-                <textarea id="rawInput" placeholder="例：明日１５時に歯医者"></textarea>
-                <div>
-                    <button id="voiceBtn">音声入力</button>
-                    <button id="cameraBtn" >カメラ入力</button>
+                <div class="composer">
+                    <textarea id="rawInput" placeholder="例：明日１５時に歯医者"></textarea>
+                    <div class="composer-bar">
+                        
+                        <div class="composer-left">
+                            <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+                            <button id="photoBtn" class="icon-btn" type="button" aria-label="写真を追加">+</button>
+                        </div>
+                        <div class="composer-right">
+                            <button id="voiceBtn" aria-label="音声入力">🎤</button>
+                            <button id="sendBtn" type="button" aria-label="送信">↑</button>
+                        </div>
+                        
+                    </div>
                 </div>
-                <button id="saveBtn">保存</button>
+               
             </section>
 
             <!-- 2画面目：予定一覧 -->
@@ -109,16 +183,25 @@
             </section>
         </main>
     </div>
+
+    <p class="hint">※ 今はローカル保存のプロトタイプ。将来は ↑ 押下時にAIへ文字・音声・写真を送る想定。</p>
     <script>
+        //localStorageの保存キー
         const KEY = "fast-calendar-schedules";
 
+        //画面・入力・ボタン要素の取得
         const main = document.querySelector("main");
         const tabInput = document.getElementById("tabInput");
         const tabList = document.getElementById("tabCalendar");
         const rawInput = document.getElementById("rawInput");
-        const saveBtn = document.getElementById("saveBtn");
+        const sendBtn = document.getElementById("sendBtn");
+        const voiceBtn = document.getElementById("voiceBtn");
+        const photoInput = document.getElementById("photoInput");
+        const photoBtn = document.getElementById("photoBtn");
         const scheduleList = document.getElementById("scheduleList");
         
+        //送信待ちの写真ファイル名（将来は画像データやAI解析結果もここに持たせる）
+        let selectPhotoName = "";
 
         function loadSchedules() {
             return JSON.parse(localStorage.getItem(KEY) || "[]");
@@ -126,22 +209,47 @@
         function saveSchedules(schedules) {
             localStorage.setItem(KEY, JSON.stringify(schedules));
         }
+        //予定一覧を描画
         function render() {
             const schedules = loadSchedules();
             scheduleList.innerHTML = schedules.map((ev, index) => `
-            <div style="border: 2px solid #171717;border-radius:14px;padding:10px;margin-bottom:8px;">
-                <strong>${ev}</strong>
+                <div style="border: 2px solid #171717;border-radius:14px;padding:10px;margin-bottom:8px;">
+                    <strong>${ev.text}</strong>
+                    ${ev.photoName ? '<div style="font-size:0.8rem; color:#525252;">📷 ${ev.photoName}</div>' : ""}
+                </div>
                 <button type="button" data-index="${index}">削除</button>
-            </div>
             `).join("");
         }
-
+        //入力画面/予定一覧の切り替え
         function setView(showList) {
             main.classList.toggle("show-list", showList);
             tabInput.classList.toggle("active", !showList);
             tabList.classList.toggle("active", showList);
         }
+        
+        function resetPhoto() {
+            selectPhotoName = "";
+            photoInput.value = "";
+        }
+        //送信処理
+        function submitSchedule() {
+            const text = rawInput.value.trim();
+            if (!text && !selectPhotoName) return;
 
+            const schedules = loadSchedules();
+            schedules.unshift({ 
+                text: text || "(写真のみ)", 
+                photoName: selectPhotoName 
+            });
+            saveSchedules(schedules);
+
+            rawInput.value = "";
+            resetPhoto();
+            render();
+            setView(true);
+        }
+
+        //スワイプ
         let touchStartX = 0;
         let touchStartY = 0;
 
@@ -163,18 +271,64 @@
 
         tabInput.addEventListener("click", () => setView(false));
         tabList.addEventListener("click", () => setView(true));
+        sendBtn.addEventListener("click", submitSchedule);
 
-        saveBtn.addEventListener("click", () => {
-                const text = rawInput.value.trim();
-                if (!text) return;
-                const schedules = loadSchedules();
-                schedules.unshift(text);
-                saveSchedules(schedules);
-                rawInput.value = "";
-                render();
-                setView(true);
+        rawInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+                e.preventDefault();
+                submitSchedule();
+            }
+        });
+
+        //写真選択
+        photoBtn.addEventListener("click", () => photoInput.click());
+        photoInput.addEventListener("change", () => {
+            const file = photoInput.files?.[0];
+            if (!file) return;
+            selectPhotoName = file.name;
+        });
+
+        //音声入力（文字おこしのみ）
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let isListening = false;
+
+        if (!SpeechRecognition){
+            voiceBtn.disabled = true;
+            voiceBtn.title = "このブラウザでは音声入力は利用できません";
+        } else {
+            recognition = new SpeechRecognition();
+            recognition.lang = "ja-JP";
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            recognition.onstart = () => {
+                isListening = true;
+                voiceBtn.classList.add("listening");
+            };
+            recognition.onresult = (e) => {
+                const transcript = e.results[0][0].transcript;
+                rawInput.value = rawInput.value ? '${rawInput.value} ${transcript}' : transcript;
+                rawInput.focus();
+            }
+            recognition.onerror = () => {
+                voiceBtn.classList.remove("listening");
+            }
+            recognition.onend = () => {
+                isListening = false;
+                voiceBtn.classList.remove("listening");
+            }
+
+            voiceBtn.addEventListener("click", () => {
+                if (isListening) {
+                    recognition.stop();
+                } else {
+                    recognition.start();
+                }
             });
+        }
 
+        //削除
         scheduleList.addEventListener("click", (e) => {
                 const btn = e.target.closest("button[data-index]");
                 if (!btn) return;
@@ -184,6 +338,7 @@
                 render();
             });
         
+        //初期表示
         render();
     </script>
 </body>
